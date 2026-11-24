@@ -25,3 +25,35 @@ Corre las pruebas con:
 
     pytest test_penalizaciones_ejercicio1.py
 """
+PUNTOS_PARA_BLOQUEAR = 3
+
+def puntos_por_cancelar(minutos):
+  if minutos >= 1440:
+    return 0
+  if minutos >= 120:
+    return 1
+  return 2
+
+class HistorialDePenalizaciones:
+  def __init__(self):
+    self._puntos = {}
+
+  def _sumar(self,estudiante, puntos):
+    if estudiante not in self._puntos:
+      self._puntos[estudiante] = 0
+
+    self._puntos[estudiante] += puntos
+
+  def cancelar(self, estudiante, minutos):
+    self._sumar(estudiante, puntos_por_cancelar(minutos))
+
+  def esta_bloqueada(self, estudiante):
+    if estudiante not in self._puntos:
+      self._puntos[estudiante] = 0
+
+    
+    return self._puntos[estudiante] >= PUNTOS_PARA_BLOQUEAR
+
+  
+
+
