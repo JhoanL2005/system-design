@@ -19,5 +19,40 @@ from cupos_ejercicio2 import CupoSemanal
 
 
 def test_sin_reservas_puede_reservar():
-    cupo = CupoSemanal()
-    assert cupo.puede_reservar("ana", "2026-11-16")
+   cupo = CupoSemanal()
+   assert cupo.puede_reservar("ana", "2026-11-16")
+
+
+def test_con_dos_reservas_en_la_semana_puede_reservar():
+   cupo = CupoSemanal()
+   cupo.registrar("23145", "Ana", "2026-12-05")
+   cupo.registrar("23143", "Ana", "2026-12-05")
+   assert cupo.puede_reservar("Ana", "2026-12-05")
+
+def test_con_tres_reservas_en_la_semana_no_se_reserva():
+   cupo = CupoSemanal()
+   cupo.registrar("23145", "Ana", "2026-12-05")
+   cupo.registrar("23143", "Ana", "2026-12-05")
+   cupo.registrar("23144", "Ana", "2026-12-05")
+   assert cupo.puede_reservar("Ana", "2026-12-05") == False
+
+def test_reservas_de_otra_semana_son_diferentes():
+   cupo = CupoSemanal()
+   cupo.registrar("23145", "Ana", "2026-11-16")
+   cupo.registrar("23143", "Ana", "2026-11-23")
+   cupo.registrar("23144", "Ana", "2026-11-22")
+   assert cupo.puede_reservar("Ana", "2026-11-22")
+
+def test_cancelar_una_reserva_libera_el_lugar():
+   cupo = CupoSemanal()
+   cupo.registrar("23145", "Ana", "2026-12-05")
+   cupo.registrar("23143", "Ana", "2026-12-05")
+   cupo.registrar("23144", "Ana", "2026-12-05")
+   assert cupo.puede_reservar("Ana", "2026-12-05") == False
+   cupo.cancelar("23145")
+   assert cupo.puede_reservar("Ana", "2026-12-05")
+   cupo.registrar("23145", "Jose", "2026-12-05")
+   assert cupo.puede_reservar("Jose", "2026-12-05")
+
+
+
