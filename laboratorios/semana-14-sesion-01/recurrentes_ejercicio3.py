@@ -37,3 +37,49 @@ Corran las pruebas con:
 
     pytest test_recurrentes_ejercicio3.py
 """
+
+from datetime import date, timedelta
+
+from reservas import MAXIMO_HORAS_POR_ESTUDIANTE, CalendarioDeCancha
+
+
+MINIMO_DE_SEMANAS = 1
+MAXIMO_DE_SEMANAS = 12
+DIAS_POR_SEMANA = 7
+
+
+def sumar_dias(fecha, dias):
+    return (date.fromisoformat(fecha) + timedelta(days=dias)).isoformat()
+
+
+class AgendaDeCancha:
+    def __init__(self, cancha):
+        self.cancha = cancha
+        self._calendarios = {}
+
+    def calendario(self, fecha):
+        if fecha not in self._calendarios:
+            self._calendarios[fecha] = CalendarioDeCancha(self.cancha, fecha)
+        return self._calendarios[fecha]
+
+    def reservar_cada_semana(self, id_base, estudiante, fecha_inicial, inicio, fin, semanas):
+        if semanas < MINIMO_DE_SEMANAS or semanas > MAXIMO_DE_SEMANAS:
+            raise ValueError("semanas fuera de rango")
+        resultados = []
+        for numero in range(1, semanas + 1):
+            fecha = sumar_dias(fecha_inicial, DIAS_POR_SEMANA * (numero - 1))
+            id_reserva = id_base + "-" + str(numero)
+            resultado = self._intentar_reservar(fecha, id_reserva, estudiante, inicio, fin)
+            resultados.append((fecha, resultado))
+        return resultados
+
+    def _intentar_reservar(self, fecha, id_reserva, estudiante, inicio, fin):
+        """Pregunta antes de reservar, en vez de reservar y atrapar el error:
+        ocupada gana sobre limite, igual que en CalendarioDeCancha.reservar."""
+        calendario = self.calendario(fecha)
+        if not calendario.esta_libre(inicio, fin):
+            return "ocupada"
+        if calendario.horas_de(estudiante) + (fin - inicio) > MAXIMO_HORAS_POR_ESTUDIANTE:
+            return "limite"
+        calendario.reservar(id_reserva, estudiante, inicio, fin)
+        return "reservada"

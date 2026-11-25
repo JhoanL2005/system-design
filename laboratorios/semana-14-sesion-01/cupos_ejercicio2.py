@@ -30,6 +30,9 @@ Cuando termines la lista, y no antes, corre las pruebas de aceptacion:
 
 from datetime import date
 
+CUPO_POR_ESTUDIANTE = 3
+CUPO_EQUIPO_OFICIAL = 6
+
 
 def semana_de(fecha):
     """La semana de una fecha "AAAA-MM-DD", como (anio, numero de semana).
@@ -37,39 +40,39 @@ def semana_de(fecha):
     anio, semana, _ = date.fromisoformat(fecha).isocalendar()
     return (anio, semana)
 
-class CupoSemanal():
-  def __init__(self):
-    self._cupos = {}
-    self._reservas = {}
 
-  def puede_reservar(self, estudiante, fecha):
-    clave = (estudiante, semana_de(fecha))
+class CupoSemanal:
+    def __init__(self):
+        self._reservas = {}  # id_reserva -> (estudiante, semana)
+        self._equipos_oficiales = set()
 
-    if clave not in self._cupos:
-      self._cupos[clave] = 3
+    def puede_reservar(self, estudiante, fecha):
+        usadas = self._reservas_de(estudiante, semana_de(fecha))
+        return usadas < self._cupo_de(estudiante)
 
-    return self._cupos[clave] > 0
+    def registrar(self, id_reserva, estudiante, fecha):
+        if id_reserva in self._reservas:
+            raise ValueError("id repetido")
+        if not self.puede_reservar(estudiante, fecha):
+            raise ValueError("cupo semanal agotado")
+        self._reservas[id_reserva] = (estudiante, semana_de(fecha))
 
-  def registrar(self, id_reserva, estudiante, fecha):
-    clave = (estudiante, semana_de(fecha))
+    def cancelar(self, id_reserva):
+        if id_reserva not in self._reservas:
+            raise ValueError("reserva desconocida")
+        self._reservas.pop(id_reserva)
 
-    if clave not in self._cupos:
-      self._cupos[clave] = 3
+    def registrar_equipo_oficial(self, estudiante):
+        self._equipos_oficiales.add(estudiante)
 
-    if id_reserva in self._reservas:
-      return
+    def _cupo_de(self, estudiante):
+        if estudiante in self._equipos_oficiales:
+            return CUPO_EQUIPO_OFICIAL
+        return CUPO_POR_ESTUDIANTE
 
-    if not self.puede_reservar(estudiante, fecha):
-      raise ValueError("cupo semanal agotado")
-
-    self._reservas[id_reserva] = clave
-    self._cupos[clave] -= 1
-
-  def cancelar(self, id_reserva):
-    if id_reserva not in self._reservas:
-      return
-    clave = self._reservas.pop(id_reserva)
-    self._cupos[clave] += 1
-
-  def registrar_equipo_oficial(self, estudiante):
-    
+    def _reservas_de(self, estudiante, semana):
+        total = 0
+        for dueno, semana_de_la_reserva in self._reservas.values():
+            if dueno == estudiante and semana_de_la_reserva == semana:
+                total = total + 1
+        return total
