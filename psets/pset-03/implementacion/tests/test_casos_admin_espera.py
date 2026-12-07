@@ -11,7 +11,7 @@ from dominio.configuracion import Configuracion
 from dominio.espacios import EstadoOperativo, NivelEspacial, TipoRecurso
 from dominio.lista_de_espera import EstadoOferta
 from dominio.recurrente import ReservaRecurrenteBuilder
-from dominio.reservas import EstadoReserva, PlantillaDeBloqueo
+from dominio.reservas import Desenlace, EstadoReserva, PlantillaDeBloqueo
 from tests.sistema_prueba import (ANA, BETO, CAL_PRINCIPAL, CAMI, CANCHA_2, DANI, F17, F18, LUIS, MARTES, MITAD_A,
                                   SALA, mensajes, sistema_nuevo)
 
@@ -337,6 +337,17 @@ class PruebasAdministracion(unittest.TestCase):
                                                     "porcentaje": round(1 / (16 * 7) * 100, 1)}})
         fuera = s.reporte.ejecutar(SUR, LUNES + timedelta(weeks=1))
         self.assertEqual(fuera["por_tipo"]["cancha"]["horas_ocupadas"], 0)
+
+    def test_reporte_no_cuenta_la_franja_que_libero_un_no_show(self):
+        s = sistema_completo()
+        sur, f16 = IdRecurso("cancha-sur-1"), Franja(MARTES, time(16), 60)
+        horas = lambda: s.reporte.ejecutar(SUR, LUNES)["por_tipo"]["cancha"]["horas_ocupadas"]
+        v = s.cancha.ejecutar(DANI, sur, f16)
+        s.reloj.ajustar(datetime(2026, 12, 8, 15))
+        self.assertIs(s.cancelar.ejecutar(v.id, DANI), Desenlace.NO_SHOW)
+        self.assertEqual(horas(), 0)
+        s.cancha.ejecutar(ANA, sur, f16)
+        self.assertEqual(horas(), 1.0)
 
     def test_completar_no_libera(self):
         s = sistema_completo()

@@ -40,7 +40,7 @@ psets/pset-03/
     ├── dominio/                 reglas de negocio; no importa nada de afuera
     ├── casos_de_uso/            un caso de uso por clase y los puertos (puertos.py)
     ├── adaptadores/             API, balanceador, repositorios, caché, colas, pasarela, notificadores, reloj
-    ├── tests/                   201 pruebas con unittest
+    ├── tests/                   203 pruebas con unittest
     ├── simulacion.py            los 11 escenarios por HTTP simulado
     ├── Dockerfile
     └── .dockerignore
@@ -61,7 +61,7 @@ Solo hace falta Python 3.11 o más nuevo; la implementación usa únicamente la 
 ```bash
 cd psets/pset-03/implementacion
 python3 simulacion.py                              # los 11 escenarios y la sección del PSet 2
-python3 -m unittest discover -s tests -t .         # 201 pruebas
+python3 -m unittest discover -s tests -t .         # 203 pruebas
 ```
 
 Con Docker:
@@ -98,13 +98,15 @@ El enunciado pide que la entrega muestre la cadena *conversación → requerimie
 | 4 | Oferta de 15 minutos al primero de la fila | RF-28 a RF-31, RNF-24 | CU-02, CU-12 a CU-15 | Observer + máquina de estados (PDF 7) | `ListaDeEspera`, `ListaDeEsperaConPlazo`, `AceptarOferta` | `test_lista_de_espera`, `test_casos_admin_espera (test_aceptar_minuto_16_sin_temporizador)` |
 | 5 | 400 consultas/s en el pico sin datos viejos | RF-08, RNF-17, RNF-18 | CU-10 | Cache-aside con TTL e invalidación (PDF 4) | `DisponibilidadEnCache`, `CacheEnMemoriaConTTL` | `test_casos_admin_espera (test_cache_50_consultas)` |
 | 6 | Caída del proveedor de SMS de Sur | RF-22, RNF-16 | CU-21 | Cola de avisos con cola de mensajes muertos (PDF 4) | `EntregarAviso`, `ColaEnMemoria`, `TrabajadorDeAvisos` | `test_casos_pagos (test_aviso_sur_caido_y_cola_muerta)` |
-| 7 | El triple cobro | RF-32, RNF-12 | CU-17 | Idempotency-Key (PDF 3) | `ProcesadorIdempotente`, `CobrarGarantia` | `test_casos_pagos (test_cobro_con_respuestas_perdidas_un_solo_cargo, test_idempotencia)` |
+| 7 | El triple cobro | RF-32, RNF-12 | CU-17 | Idempotency-Key (PDF 3) | `ProcesadorIdempotente`, `CobrarGarantia`, `ClienteHttp` | `test_casos_pagos (test_cobro_con_respuestas_perdidas_un_solo_cargo, test_idempotencia)`, `test_api (test_respuesta_perdida_en_la_red_se_reenvia)` |
 | 8 | Reembolso o retención sin que Reservas toque la contabilidad | RF-33, RF-34, RNF-13 | CU-02, CU-04, CU-18 | Cola de desenlaces + agregado Garantía (PDF 6) | `CancelarReserva`, `ReembolsarORetenerGarantia`, `Garantia.resolver` | `test_casos_pagos (test_reembolso_una_vez, test_no_show_retiene)` |
 | 9 | La app vieja sigue funcionando todo el semestre | RNF-22 | CU-01, CU-11 | API versionada (PDF 5) | `ApiReservaU`, `reserva_v1`, `reserva_v2` | `test_api (test_v1_y_v2_leen_la_misma_reserva)` |
 | 10 | El servidor caído a las 7:12 | RNF-04, RNF-14, RNF-15 | CU-17 | Balanceador con health checks y servidores sin estado (PDF 4) | `BalanceadorSimulado`, `AlmacenCompartido` | `test_api (test_caida_durante_cobro_no_duplica, test_round_robin_y_salud)` |
 | 11 | Migrar a una base de datos sin tocar las reglas | RNF-23 | CU-11 | Arquitectura hexagonal (PDF 5) | `RepositorioEnMemoria`, `RepositorioSQLite` | `test_repositorios (mismo contrato)`, `test_api (test_sqlite_igual_que_memoria)`, `test_simulacion (escenario 11)` |
 
-La sección final de la simulación (`=== PSet 2:`) ejecuta por HTTP lo que ReservaU ya hacía: reserva recurrente con equipo (CU-03), bloqueo que anula y avisa (CU-08 y CU-09), conflicto resuelto a favor del capitán (CU-07), historial (CU-05), anulación administrativa, horario por sede (Sur acepta 22:00 y Norte lo rechaza), un ala nueva sin cambiar el código (CU-06), suspensión tras 3 No-Show, reservas completadas por el temporizador (CU-16), garantías y cargos (CU-19) y el reporte semanal (CU-20).
+La sección final de la simulación (`=== PSet 2:`) ejecuta por HTTP lo que ReservaU ya hacía: reserva recurrente con equipo (CU-03), bloqueo que anula y avisa (CU-08 y CU-09), conflicto resuelto a favor del capitán (CU-07), historial (CU-05), anulación administrativa, horario por sede (Sur acepta 22:00 y Norte lo rechaza), un ala nueva sin cambiar el código (CU-06), suspensión tras 3 No-Show, reservas completadas por el temporizador (CU-16), garantías y cargos (CU-19) y el reporte semanal (CU-20), que no cuenta como ocupada la franja que liberó un No-Show, porque otro estudiante pudo tomarla.
+
+En el escenario 4 y en esta sección, el trabajador de avisos corre en segundo plano: cada aviso aparece justo después del paso que lo encola. En el escenario 6 se maneja a mano, para mostrar los reintentos y la cola de mensajes muertos. En el escenario 7, la red pierde dos respuestas y el cliente reenvía la misma solicitud con la misma `Idempotency-Key`: el cobro se hace una vez y los dos reenvíos reciben la respuesta guardada.
 
 ## Arquitectura
 
@@ -326,7 +328,7 @@ En el PSet 2, `ReservaFacade` era el único punto de entrada: guardaba en su pro
 
 ## Validación
 
-- **201 pruebas** con `unittest`, una o más por regla y por escenario. El enunciado no las exige, pero sostienen la implementación. Entre ellas: `test_capas` (dependencias entre capas, y que Reservas no importe nada de Pagos), `test_casos_reservas (test_concurrencia_una_sola_confirmacion)` (dos estudiantes a la misma franja desde hilos distintos, 100 veces: siempre una sola confirmación y ningún cobro sin compensar), `test_repositorios` (el mismo contrato para el repositorio en memoria y el de SQLite), `test_api` (contrato REST, cobro por `POST /v2/pagos`, dos teléfonos a la vez por HTTP, balanceador, red y temporizador) y `test_simulacion` (los 11 escenarios en orden, salida determinista y `Dockerfile`).
+- **203 pruebas** con `unittest`, una o más por regla y por escenario. El enunciado no las exige, pero sostienen la implementación. Entre ellas: `test_capas` (dependencias entre capas, y que Reservas no importe nada de Pagos), `test_casos_reservas (test_concurrencia_una_sola_confirmacion)` (dos estudiantes a la misma franja desde hilos distintos, 100 veces: siempre una sola confirmación y ningún cobro sin compensar), `test_repositorios` (el mismo contrato para el repositorio en memoria y el de SQLite), `test_api` (contrato REST, cobro por `POST /v2/pagos`, dos teléfonos a la vez por HTTP, balanceador, red y temporizador) y `test_simulacion` (los 11 escenarios en orden, salida determinista y `Dockerfile`).
 - **La simulación es determinista**: dos ejecuciones dan exactamente la misma salida, porque el reloj, la red, la pasarela y los proveedores son simulados.
 - **El escenario 11** compara línea a línea la salida del escenario 3 con el repositorio en memoria y con SQLite: imprime `Salidas idénticas: sí (22 líneas)`.
 - **Docker.** El contenedor ejecuta `python simulacion.py` sobre `python:3.12-slim` sin dependencias externas. Como prueba equivalente, la carpeta `implementacion/` copiada a un directorio limpio se ejecutó con `python3.12 -I simulacion.py` y terminó con código 0 y la misma salida.

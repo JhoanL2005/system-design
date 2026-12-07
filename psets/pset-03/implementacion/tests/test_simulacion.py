@@ -29,6 +29,10 @@ class PruebasSimulacion(unittest.TestCase):
         e3 = out[pos[2]:pos[3]]
         self.assertIn('← 409 {"error": "límite diario alcanzado"}', e3)
         e7 = out[pos[6]:pos[7]]
+        self.assertEqual(e7.count("[red] la respuesta se perdió; el cliente reenvía la misma solicitud"), 2)
+        self.assertEqual(e7.count("clave pago-e7: se devuelve la respuesta guardada"), 2)
+        self.assertEqual(e7.count("cargo de USD 5.00"), 1)
+        self.assertNotIn("la pasarela no respondió", e7)
         self.assertIn("cargos en la tarjeta: 1", e7)
         self.assertIn("422", e7)
         e6 = out[pos[5]:pos[6]]
@@ -57,6 +61,18 @@ class PruebasSimulacion(unittest.TestCase):
         for marca in ("CU-03", "CU-08", "CU-07", "CU-05", "CU-09", "CU-06", "CU-16", "CU-19", "CU-20",
                       "solicitante suspendido", "fuera del horario de la sede"):
             self.assertIn(marca, pset2)
+
+    def test_avisos_justo_despues_de_cada_paso(self):
+        out = self.r.stdout
+        e4 = out[out.index("=== Escenario 4:"):out.index("=== Escenario 5:")]
+        self.assertNotIn("el trabajador de avisos procesa la cola", e4)
+        self.assertLess(e4.index("[aviso a E-ANA por correo] Tu reserva R-0001"), e4.index("# E-ANA cancela"))
+        self.assertLess(e4.index("Tienes 15 minutos para aceptar"), e4.index("# E-BETO no responde"))
+        pset2 = out[out.index("=== PSet 2:"):]
+        self.assertNotIn("el trabajador de avisos procesa la cola", pset2)
+        self.assertLess(pset2.index("está confirmada"), pset2.index("/v2/admin/bloqueos"))
+        self.assertLess(pset2.index("fue anulada por Mantenimiento"), pset2.index("# CU-07"))
+        self.assertLess(pset2.index("Acumulaste 3 No-Shows"), pset2.index("solicitante suspendido"))
 
     def test_determinista(self):
         self.assertEqual(self.r.stdout, correr().stdout)

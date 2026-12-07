@@ -19,6 +19,7 @@ from adaptadores.contenedor import SistemaReservaU, armar_reservau  # noqa: E402
 from adaptadores.red import ClienteHttp  # noqa: E402
 
 MARTES = "2026-12-08"
+_EN_SEGUNDO_PLANO: list[SistemaReservaU] = []   # sistemas cuyo trabajador de avisos corre después de cada paso
 
 
 # ---------------------------------------------------------------- ayudas
@@ -31,7 +32,9 @@ def pedir(s: SistemaReservaU, metodo: str, ruta: str, cuerpo: dict | None = None
     cabeceras = {"Autorizacion": usuario}
     if clave:
         cabeceras["Idempotency-Key"] = clave
-    return (cliente or s.cliente).enviar(metodo, ruta, cuerpo, cabeceras)
+    respuesta = (cliente or s.cliente).enviar(metodo, ruta, cuerpo, cabeceras)
+    _entregar_si_corre(s)
+    return respuesta
 
 
 def reserva(recurso: str, inicio: str, duracion_min: int = 60, fecha: str = MARTES) -> dict:
@@ -40,6 +43,21 @@ def reserva(recurso: str, inicio: str, duracion_min: int = 60, fecha: str = MART
 
 def disponibilidad(nodo: str, inicio: str = "18:00", duracion_min: int = 60, fecha: str = MARTES) -> str:
     return f"/v2/disponibilidad?nodo={nodo}&fecha={fecha}&inicio={inicio}&duracion_min={duracion_min}"
+
+
+def avisos_en_segundo_plano(s: SistemaReservaU) -> None:
+    nota(s, "el trabajador de avisos corre en segundo plano: entrega cada aviso justo después del paso que lo encola")
+    _EN_SEGUNDO_PLANO.append(s)
+
+
+def _entregar_si_corre(s: SistemaReservaU) -> None:
+    if any(x is s for x in _EN_SEGUNDO_PLANO):
+        s.trabajador_avisos.procesar()
+
+
+def avanzar(s: SistemaReservaU, minutos: int) -> None:
+    s.temporizador.avanzar(minutos)
+    _entregar_si_corre(s)
 
 
 def procesar_avisos(s: SistemaReservaU) -> None:
@@ -83,6 +101,7 @@ def escenario_3(s: SistemaReservaU) -> None:
 
 
 def escenario_4(s: SistemaReservaU) -> None:
+    avisos_en_segundo_plano(s)
     cancha_a = reserva("cancha-principal-a", "18:00")
     rid = pedir(s, "POST", "/v2/reservas", cancha_a, "E-ANA", "e4-a").cuerpo["id"]
     nota(s, "E-BETO y E-CAMI se anotan en la fila de esa franja exacta")
@@ -90,13 +109,10 @@ def escenario_4(s: SistemaReservaU) -> None:
     pedir(s, "POST", "/v2/lista-de-espera", cancha_a, "E-CAMI")
     nota(s, "E-ANA cancela: la franja se libera y la lista de espera se la ofrece a E-BETO")
     pedir(s, "POST", f"/v2/reservas/{rid}/cancelacion", usuario="E-ANA")
-    procesar_avisos(s)
     nota(s, "E-BETO no responde; pasan 15 minutos")
-    s.temporizador.avanzar(15)
-    procesar_avisos(s)
+    avanzar(s, 15)
     nota(s, "E-CAMI acepta la oferta dentro de su plazo")
     pedir(s, "POST", "/v2/lista-de-espera/aceptacion", cancha_a, "E-CAMI", "e4-b")
-    procesar_avisos(s)
     nota(s, "avisos entregados, por destinatario:")
     por_destinatario: dict[str, list[str]] = {}
     for destinatario, mensaje in s.proveedor_norte.entregados:
@@ -143,12 +159,12 @@ def escenario_6(s: SistemaReservaU) -> None:
 
 def escenario_7(s: SistemaReservaU) -> None:
     pago = {"reserva": "R-0001", "titular": "E-ANA", "monto": "5.00"}
-    nota(s, "infraestructura: la pasarela perderá las 2 próximas respuestas")
-    s.pasarela.perder_respuestas(2)
+    nota(s, "infraestructura: la red perderá las 2 próximas respuestas hacia el cliente")
+    s.red.perder_respuestas(2)
+    nota(s, "el cliente reenvía la misma solicitud con la misma clave: el cobro se hace una vez y los reenvíos "
+            "reciben la respuesta guardada")
     pedir(s, "POST", "/v2/pagos", pago, "E-ANA", "pago-e7")
     cargos(s, "tok-E-ANA")
-    nota(s, "el cliente repite la misma solicitud con la misma clave: recibe la respuesta guardada")
-    pedir(s, "POST", "/v2/pagos", pago, "E-ANA", "pago-e7")
     nota(s, "la misma clave con otro cuerpo (monto 6.00)")
     pedir(s, "POST", "/v2/pagos", {**pago, "monto": "6.00"}, "E-ANA", "pago-e7")
     cargos(s, "tok-E-ANA")
@@ -201,6 +217,7 @@ def escenario_11() -> None:
 
 
 def seccion_pset2(s: SistemaReservaU) -> None:
+    avisos_en_segundo_plano(s)
     nota(s, "CU-03: C-LUIS reserva cancha-2 tres martes seguidos a las 16:00 con balon-1")
     pedir(s, "POST", "/v2/reservas-recurrentes",
           {"recurso": "cancha-2", "fecha_inicio": MARTES, "inicio": "16:00", "duracion_min": 60, "semanas": 3,
@@ -248,9 +265,8 @@ def seccion_pset2(s: SistemaReservaU) -> None:
 
     nota(s, "CU-16: el temporizador completa las reservas cuya franja terminó (sin liberar ni ofrecer)")
     s.reloj.ajustar(datetime(2026, 12, 8, 10, 59))
-    s.temporizador.avanzar(2)
+    avanzar(s, 2)
     procesar_pagos(s)
-    procesar_avisos(s)
 
     nota(s, "CU-19: garantía y cargos de E-ANA; CU-20: reporte semanal de la sede Norte")
     garantias = pedir(s, "GET", "/v2/cargos?titular=E-ANA", usuario="E-ANA").cuerpo["cargos"]

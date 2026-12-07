@@ -13,7 +13,8 @@ from dominio.recurrente import ReservaRecurrente
 from dominio.reservas import Desenlace, EstadoReserva, PlantillaDeBloqueo, VistaReserva
 
 CANCHAS = (TipoRecurso.CANCHA, TipoRecurso.MEDIA_CANCHA)
-CUENTAN_EN_REPORTE = (EstadoReserva.PENDIENTE, EstadoReserva.COMPLETADA, EstadoReserva.NO_SHOW)
+# Un No-Show viene de una cancelación tardía, que libera la franja: contarlo duplicaría la hora si otro la toma.
+CUENTAN_EN_REPORTE = (EstadoReserva.PENDIENTE, EstadoReserva.COMPLETADA)
 
 
 class ReservarDeFormaRecurrente:
